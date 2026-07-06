@@ -153,6 +153,15 @@ return {
             },
           },
         },
+        eslint = {
+          on_attach = function(client, bufnr)
+            -- Create an autocmd to format/fix on save
+            vim.api.nvim_create_autocmd('BufWritePre', {
+              buffer = bufnr,
+              command = 'EslintFixAll',
+            })
+          end,
+        },
       }
 
       local ensure_installed = vim.tbl_keys(servers or {})
