@@ -53,4 +53,6 @@ vim.keymap.set('n', '<leader>fxl', function()
     vim.system { lib, path }
   end)
 end, { desc = 'Open in libreoffice' })
-return {}
+return {
+  'philippdrebes/jsonpath.nvim',
+}
