@@ -3,7 +3,6 @@ vim.api.nvim_set_hl(0, 'TelescopePathTail', { fg = '#569CD6', bold = true })
 return { -- Fuzzy Finder (files, lsp, etc)
   'nvim-telescope/telescope.nvim',
   event = 'VimEnter',
-  branch = '0.1.x',
   dependencies = {
     'nvim-lua/plenary.nvim',
     { -- If encountering errors, see telescope-fzf-native README for installation instructions
@@ -11,12 +10,13 @@ return { -- Fuzzy Finder (files, lsp, etc)
 
       -- `build` is used to run some command when the plugin is installed/updated.
       -- This is only run then, not every time Neovim starts up.
-      build = 'make',
+      -- Windows has no `make`: WinLibs (mingw64\bin) ships mingw32-make.
+      build = (vim.fn.executable 'make' == 1) and 'make' or 'mingw32-make',
 
       -- `cond` is a condition used to determine whether this plugin should be
       -- installed and loaded.
       cond = function()
-        return vim.fn.executable 'make' == 1
+        return vim.fn.executable 'make' == 1 or vim.fn.executable 'mingw32-make' == 1
       end,
     },
     { 'nvim-telescope/telescope-ui-select.nvim' },
