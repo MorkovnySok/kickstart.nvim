@@ -134,13 +134,21 @@ return {
       -- activation, including when servers are installed outside Mason.
       require('mason-lspconfig').setup { automatic_enable = false }
       require('mason-tool-installer').setup {
-        ensure_installed = vim.list_extend(vim.deepcopy(servers), { 'stylua', 'prettier' }),
+        ensure_installed = vim.list_extend(vim.deepcopy(servers), {
+          'stylua',
+          'prettier',
+          {
+            'roslyn-language-server',
+            condition = function()
+              return vim.fn.executable 'dotnet' == 1
+            end,
+          },
+        }),
       }
 
       vim.lsp.config('*', { capabilities = require('blink.cmp').get_lsp_capabilities() })
-      -- OmniSharp is installed separately with the runtime appropriate to the project.
       -- JDTLS is started by ftplugin/java.lua with a workspace per project.
-      vim.lsp.enable(vim.list_extend(servers, { 'omnisharp' }))
+      vim.lsp.enable(vim.list_extend(servers, { 'roslyn_ls' }))
     end,
   },
 }

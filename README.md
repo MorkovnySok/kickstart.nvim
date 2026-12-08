@@ -81,18 +81,21 @@ to toggle persistent format-on-save.
 
 ### C#
 
-Install [OmniSharp](https://github.com/OmniSharp/omnisharp-roslyn/releases)
-for your platform and put `OmniSharp` or `omnisharp` on `PATH`. Install the .NET SDK
-required by your project and the runtime required by the server build.
-OmniSharp 2.0.0 was tested with .NET 10. It discovers solutions and projects
-from their ancestors. Restore project packages before opening a project
-that requires them.
+Install the .NET 10 SDK and any SDK or workloads required by your project.
+Mason installs `roslyn-language-server` when `dotnet` is on Neovim's
+`PATH`. Run `:MasonToolsInstallSync` to wait for it, or install just the
+server with `:MasonInstall roslyn-language-server`. Run `dotnet restore`
+in your project and reopen the C# buffer when the server is installed.
 
-For classic .NET Framework projects, use a compatible OmniSharp 1.x desktop
-build with Windows MSBuild and targeting packs. OmniSharp 2.0 removed its
-.NET Framework and Mono implementations. Navigation into external assemblies
-may need a client extension. Debugging requires a separate debug adapter and
-project-specific DAP configuration. See the [OmniSharp 2.0 release notes](https://github.com/OmniSharp/omnisharp-roslyn/releases/tag/v2.0.0).
+Roslyn automatically opens the ancestor `.sln`, `.slnx`, or `.csproj`
+workspace. Use `gd` for definitions, `<leader>lr` for rename,
+`<leader>la` for fixes and refactorings, and `<leader>uh` to toggle
+inlay hints. Use `<leader>lf` for formatting.
+
+In WSL, install the Linux SDK and server inside WSL. Classic .NET Framework
+projects still need validation with their Windows MSBuild and targeting
+packs. Razor-specific tooling and a C# debug adapter require separate
+configuration. See [Microsoft's Roslyn language server](https://github.com/dotnet/roslyn/blob/main/src/LanguageServer/Microsoft.CodeAnalysis.LanguageServer/README.md).
 
 ### Java
 

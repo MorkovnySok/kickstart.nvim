@@ -17,10 +17,9 @@ baseline revision except the removed none-ls.nvim entry. See [upstream Kickstart
   The local overrides live in `after/lsp/`. Mason auto-enable is off, so
   only the explicit server list activates through the generic LSP config.
   JDTLS continues to use nvim-jdtls with a separate workspace and server JVM.
-- The baseline C# table was passed as unused plugin options. It described
-  a LazyVim setup convention and the plugin's custom setup function never
-  consumed it. OmniSharp now activates through Neovim and normalizes semantic
-  token names when the server returns a legend.
+- The baseline C# table used a LazyVim setup convention that the custom
+  lspconfig setup never consumed. The initial modernization repaired
+  OmniSharp, then switched to native Roslyn on request.
 - Highlight hooks are created once per buffer and removed when its last
   document-highlight client detaches. The existing LSP and AdInsure
   navigation mappings, diagnostic appearance, and toggles are retained.
@@ -63,19 +62,17 @@ installed dependency.
 
 ### C#
 
-| Area | OmniSharp | Roslyn Language Server |
-| --- | --- | --- |
-| Solution and project discovery | Ancestor `.slnx`, `.sln`, and `.csproj` rules in nvim-lspconfig | The Roslyn Neovim integration supports choosing among multiple solutions and broader solution search |
-| Modern SDKs | OmniSharp 2.0 worked with a .NET 10 SDK-style project | Current integration targets .NET 10 or newer and uses Microsoft's Roslyn language server releases |
-| Classic .NET Framework | Use the compatible OmniSharp 1.x desktop build and Windows full MSBuild with the appropriate targeting packs | Legacy project loading depends on project type and MSBuild. Validate against the actual solutions before switching |
-| Completion, diagnostics, navigation and refactoring | Completion, diagnostics, local definition, and rename passed on Linux. External assembly navigation can require an extension | Provides these editor services and code actions. Parity for the existing solutions and extension requests needs project testing |
-| Debugging | Separate DAP adapter and launch configuration | The plugin can run and debug tests. Verify separate project debugging and adapter requirements |
-| Windows and WSL | Platform launchers available. SDK and MSBuild must be available to the Neovim process | Windows and Linux server builds are available. WSL uses the Linux SDK and cannot assume equivalent access to Windows desktop tooling |
+C# now uses the locked nvim-lspconfig revision's native `roslyn_ls`
+configuration. Mason provisions the official `roslyn-language-server` package
+when the .NET SDK is available. The migration removed the OmniSharp override
+and kept the existing Neovim plugin revisions.
 
-Keep OmniSharp until the existing Windows and WSL solutions can be compared
-under both servers. OmniSharp 2.0 removed its .NET Framework and Mono
-implementations. C# debugging, classic .NET Framework projects and external
-assembly jumps were outside the Linux fixture coverage. See [nvim-lspconfig's OmniSharp config](https://github.com/neovim/nvim-lspconfig/blob/master/lsp/omnisharp.lua), [OmniSharp 2.0 release notes](https://github.com/OmniSharp/omnisharp-roslyn/releases/tag/v2.0.0), and [roslyn.nvim](https://github.com/seblyng/roslyn.nvim).
+The native server configuration discovers `.sln`, `.slnx`, and `.csproj`
+workspaces automatically and supports standard Roslyn fixes, refactorings,
+and navigation into framework metadata. A classic .NET Framework solution
+still needs to be tested with its own Windows MSBuild and targeting packs.
+The selected integration covers C# source files. Razor, VB, and debugging
+require separate tooling. See [nvim-lspconfig's Roslyn config](https://github.com/neovim/nvim-lspconfig/blob/master/lsp/roslyn_ls.lua).
 
 ### Lua and TypeScript
 
@@ -91,7 +88,8 @@ the TypeScript libraries used by the Angular Language Service. See [TypeScript G
 
 ## Startup performance
 
-Linux x86-64, Neovim 0.12.7, preinstalled tools and parsers, and an empty
+The initial modernization was measured before the Roslyn migration on
+Linux x86-64 with Neovim 0.12.7, preinstalled tools and parsers, and an empty
 headless session. Each value is the median of 11 interleaved starts, measured
 with `nvim --startuptime` at `NVIM STARTED`. Cold means a fresh
 `XDG_CACHE_HOME` for each run. The OS filesystem cache was left alone.
@@ -137,15 +135,15 @@ and LSP attach and detach hooks.
 
 | Check | Result |
 | --- | --- |
-| Plugins and tools | A new profile bootstrapped, installed and restored all 53 plugin SHAs without changing the lockfile. A separate `:MasonToolsInstallSync` run provisioned all 11 configured tools |
-| Deprecation reporting | Exercising the baseline with reporting re-enabled revealed the legacy lspconfig and diagnostic-jump warnings. The modernized `:checkhealth vim.deprecated` reported no deprecated functions |
+| Plugins and tools | A new profile bootstrapped, installed and restored all 53 plugin SHAs without changing the lockfile. A separate `:MasonToolsInstallSync` run provisioned all 11 base tools. Mason installed Roslyn with the .NET SDK available and skipped it on a profile without `dotnet` |
+| Deprecation reporting | Exercising the baseline with reporting re-enabled revealed the legacy lspconfig and diagnostic-jump warnings. The modernized empty startup reported no deprecated functions. Opening the C# fixture also loaded git-conflict.nvim, which reported its existing `vim.highlight` and table-form `vim.validate` calls |
 | Language client setup | TypeScript attached one vtsls outside Angular projects. The Angular fixture used vtsls and angularls with accurate workspace detection and navigated from a template into TypeScript |
 | TypeScript and JavaScript | Completion, type diagnostics, definition and rename passed in TypeScript. JavaScript ESLint diagnostics, quick-fix actions and first-save fixes before Prettier passed |
 | Lua | Lua LS returned a local completion and passed definition and rename. lazydev loaded for Lua |
 | HTML and CSS | HTML and CSS servers returned completion candidates. CSS reported an unknown property |
 | JSON | JSON LS loaded SchemaStore, validated an invalid package name and returned property completions |
 | Astro | The Astro server attached and returned completion candidates. Project-local Prettier and the Astro plugin formatted on save |
-| C# | OmniSharp 2.0 with .NET 10 attached and passed diagnostics, completion, local definition and rename |
+| C# | Roslyn 5.12.0-1.26426.8 with .NET 10 loaded a two-project solution on Neovim 0.12.0 and 0.12.7. Completion, diagnostics, inlay hints, cross-project rename and definition, framework metadata navigation, add-using fixes, formatting and restart passed. Neovim 0.12.7 also verified readable metadata files, CodeLens results, and manual Conform formatting through Roslyn |
 | Java | JDTLS on Java 25 used a separate Java 21 project JDK. Maven completion, diagnostics, definition and rename passed. A Gradle Kotlin DSL project passed diagnostics, definition and rename with Gradle pointed at the Java 21 toolchain. Same-named projects used different workspaces. JDTLS navigated into a Quarkus dependency |
 | Treesitter | A clean parser directory downloaded and highlighted TypeScript in the first session. Two buffers shared one install, a changed filetype and a wiped buffer were skipped, indentation was unset on changing filetype, and `CC` was preserved |
 | Editor workflows | Diagnostic floats, document-highlight cleanup with multiple clients, normal save and async visual-range formatting, persistent settings, Gitsigns quickfix, and a synthetic AdInsure definition target passed |
