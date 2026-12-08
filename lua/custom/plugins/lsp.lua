@@ -71,17 +71,6 @@ local function setup_buffer_behavior()
       end
     end,
   })
-
-  -- Registered before Conform's save hook so ESLint fixes precede formatting.
-  vim.api.nvim_create_autocmd('BufWritePre', {
-    group = group,
-    desc = 'Apply ESLint fixes before formatting',
-    callback = function(event)
-      if #vim.lsp.get_clients { bufnr = event.buf, name = 'eslint' } > 0 and vim.fn.exists ':LspEslintFixAll' == 2 then
-        vim.cmd.LspEslintFixAll()
-      end
-    end,
-  })
 end
 
 return {
