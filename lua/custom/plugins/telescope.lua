@@ -97,7 +97,7 @@ return { -- Fuzzy Finder (files, lsp, etc)
       if node and node.absolute_path then
         return node.fs_stat and node.fs_stat.type == 'directory' and node.absolute_path or vim.fn.fnamemodify(node.absolute_path, ':h')
       end
-      return vim.loop.cwd()
+      return vim.uv.cwd()
     end
 
     local function smart_search(opts)

@@ -1,4 +1,4 @@
-local uv = vim.uv or vim.loop
+local uv = vim.uv
 local defaults = require 'custom.adinsure.mappings'
 
 local M = {
