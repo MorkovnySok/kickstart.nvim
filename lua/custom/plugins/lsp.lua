@@ -1,3 +1,89 @@
+local function setup_buffer_behavior()
+  local group = vim.api.nvim_create_augroup('custom-lsp', { clear = true })
+  local highlights = vim.api.nvim_create_augroup('custom-lsp-highlight', { clear = true })
+  local methods = vim.lsp.protocol.Methods
+  local settings = require 'custom.core.settings'
+
+  vim.api.nvim_create_autocmd('LspAttach', {
+    group = group,
+    callback = function(event)
+      local bufnr = event.buf
+      local client = vim.lsp.get_client_by_id(event.data.client_id)
+      if not client then
+        return
+      end
+
+      local function map(keys, func, desc, mode)
+        vim.keymap.set(mode or 'n', keys, func, { buffer = bufnr, desc = 'LSP: ' .. desc })
+      end
+
+      local telescope = require 'telescope.builtin'
+      map('<leader>lr', vim.lsp.buf.rename, '[R]e[n]ame')
+      map('<leader>la', vim.lsp.buf.code_action, '[G]oto Code [A]ction', { 'n', 'x' })
+      map('gr', telescope.lsp_references, '[G]oto [R]eferences')
+      map('gI', telescope.lsp_implementations, '[G]oto [I]mplementation')
+      map('gd', function()
+        require('custom.adinsure').goto_definition { fallback = telescope.lsp_definitions }
+      end, '[G]oto [D]efinition')
+      map('gD', vim.lsp.buf.declaration, '[G]oto [D]eclaration')
+      map('<leader>ls', telescope.lsp_document_symbols, 'Open Document Symbols')
+      map('<leader>sW', telescope.lsp_dynamic_workspace_symbols, 'Open Workspace Symbols')
+      map('gs', telescope.lsp_type_definitions, '[G]oto [T]ype Definition')
+
+      if client:supports_method(methods.textDocument_inlayHint, bufnr) then
+        settings.apply_inlay_hints(settings.get('inlay_hints', false), bufnr)
+        map('<leader>th', function()
+          local state = not settings.get('inlay_hints', false)
+          settings.set('inlay_hints', state)
+          settings.apply_inlay_hints(state)
+        end, '[T]oggle Inlay [H]ints')
+      end
+
+      if
+        client:supports_method(methods.textDocument_documentHighlight, bufnr)
+        and #vim.api.nvim_get_autocmds { group = highlights, buffer = bufnr } == 0
+      then
+        vim.api.nvim_create_autocmd({ 'CursorHold', 'CursorHoldI' }, {
+          group = highlights,
+          buffer = bufnr,
+          callback = vim.lsp.buf.document_highlight,
+        })
+        vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI' }, {
+          group = highlights,
+          buffer = bufnr,
+          callback = vim.lsp.buf.clear_references,
+        })
+      end
+    end,
+  })
+
+  vim.api.nvim_create_autocmd('LspDetach', {
+    group = group,
+    callback = function(event)
+      for _, client in ipairs(vim.lsp.get_clients { bufnr = event.buf, method = methods.textDocument_documentHighlight }) do
+        if client.id ~= event.data.client_id then
+          return
+        end
+      end
+      vim.api.nvim_clear_autocmds { group = highlights, buffer = event.buf }
+      if vim.api.nvim_buf_is_loaded(event.buf) then
+        vim.api.nvim_buf_call(event.buf, vim.lsp.buf.clear_references)
+      end
+    end,
+  })
+
+  -- Registered before Conform's save hook so ESLint fixes precede formatting.
+  vim.api.nvim_create_autocmd('BufWritePre', {
+    group = group,
+    desc = 'Apply ESLint fixes before formatting',
+    callback = function(event)
+      if #vim.lsp.get_clients { bufnr = event.buf, name = 'eslint' } > 0 and vim.fn.exists ':LspEslintFixAll' == 2 then
+        vim.cmd.LspEslintFixAll()
+      end
+    end,
+  })
+end
+
 return {
   {
     'folke/lazydev.nvim',
@@ -16,172 +102,59 @@ return {
       'WhoIsSethDaniel/mason-tool-installer.nvim',
       { 'j-hui/fidget.nvim', opts = {} },
       'saghen/blink.cmp',
+      'b0o/schemastore.nvim',
     },
     config = function()
-      vim.api.nvim_create_autocmd('LspAttach', {
-        group = vim.api.nvim_create_augroup('kickstart-lsp-attach', { clear = true }),
-        callback = function(event)
-          local settings = require 'custom.core.settings'
+      setup_buffer_behavior()
 
-          local map = function(keys, func, desc, mode)
-            mode = mode or 'n'
-            vim.keymap.set(mode, keys, func, { buffer = event.buf, desc = 'LSP: ' .. desc })
-          end
-
-          map('<leader>lr', vim.lsp.buf.rename, '[R]e[n]ame')
-          map('<leader>la', vim.lsp.buf.code_action, '[G]oto Code [A]ction', { 'n', 'x' })
-          map('gr', require('telescope.builtin').lsp_references, '[G]oto [R]eferences')
-          map('gI', require('telescope.builtin').lsp_implementations, '[G]oto [I]mplementation')
-          map('gd', function()
-            require('custom.adinsure').goto_definition {
-              fallback = function()
-                require('telescope.builtin').lsp_definitions()
-              end,
-            }
-          end, '[G]oto [D]efinition')
-          map('gD', vim.lsp.buf.declaration, '[G]oto [D]eclaration')
-          map('<leader>ls', require('telescope.builtin').lsp_document_symbols, 'Open Document Symbols')
-          map('<leader>sW', require('telescope.builtin').lsp_dynamic_workspace_symbols, 'Open Workspace Symbols')
-          map('gs', require('telescope.builtin').lsp_type_definitions, '[G]oto [T]ype Definition')
-
-          local function client_supports_method(client, method, bufnr)
-            if vim.fn.has 'nvim-0.11' == 1 then
-              return client:supports_method(method, bufnr)
-            else
-              return client.supports_method(method, { bufnr = bufnr })
-            end
-          end
-
-          local client = vim.lsp.get_client_by_id(event.data.client_id)
-          settings.apply_inlay_hints(settings.get('inlay_hints', false), event.buf)
-
-          if client and client_supports_method(client, vim.lsp.protocol.Methods.textDocument_documentHighlight, event.buf) then
-            local highlight_augroup = vim.api.nvim_create_augroup('kickstart-lsp-highlight', { clear = false })
-            vim.api.nvim_create_autocmd({ 'CursorHold', 'CursorHoldI' }, {
-              buffer = event.buf,
-              group = highlight_augroup,
-              callback = vim.lsp.buf.document_highlight,
-            })
-
-            vim.api.nvim_create_autocmd({ 'CursorMoved', 'CursorMovedI' }, {
-              buffer = event.buf,
-              group = highlight_augroup,
-              callback = vim.lsp.buf.clear_references,
-            })
-
-            vim.api.nvim_create_autocmd('LspDetach', {
-              group = vim.api.nvim_create_augroup('kickstart-lsp-detach', { clear = true }),
-              callback = function(event2)
-                vim.lsp.buf.clear_references()
-                vim.api.nvim_clear_autocmds { group = 'kickstart-lsp-highlight', buffer = event2.buf }
-              end,
-            })
-          end
-
-          if client and client_supports_method(client, vim.lsp.protocol.Methods.textDocument_inlayHint, event.buf) then
-            map('<leader>th', function()
-              local state = not settings.get('inlay_hints', false)
-              settings.set('inlay_hints', state)
-              settings.apply_inlay_hints(state)
-            end, '[T]oggle Inlay [H]ints')
-          end
-        end,
-      })
-
+      local severity = vim.diagnostic.severity
       vim.diagnostic.config {
         severity_sort = true,
+        update_in_insert = false,
         float = { border = 'rounded', source = 'if_many' },
-        underline = { severity = vim.diagnostic.severity.ERROR },
+        underline = { severity = severity.ERROR },
         signs = vim.g.have_nerd_font and {
           text = {
-            [vim.diagnostic.severity.ERROR] = '󰅚 ',
-            [vim.diagnostic.severity.WARN] = '󰀪 ',
-            [vim.diagnostic.severity.INFO] = '󰋽 ',
-            [vim.diagnostic.severity.HINT] = '󰌶 ',
+            [severity.ERROR] = '󰅚 ',
+            [severity.WARN] = '󰀪 ',
+            [severity.INFO] = '󰋽 ',
+            [severity.HINT] = '󰌶 ',
           },
         } or {},
-        virtual_text = {
-          source = 'if_many',
-          spacing = 2,
-          format = function(diagnostic)
-            local diagnostic_message = {
-              [vim.diagnostic.severity.ERROR] = diagnostic.message,
-              [vim.diagnostic.severity.WARN] = diagnostic.message,
-              [vim.diagnostic.severity.INFO] = diagnostic.message,
-              [vim.diagnostic.severity.HINT] = diagnostic.message,
-            }
-            return diagnostic_message[diagnostic.severity]
+        virtual_text = { source = 'if_many', spacing = 2 },
+        virtual_lines = false,
+        jump = {
+          on_jump = function(diagnostic, bufnr)
+            if diagnostic then
+              vim.diagnostic.open_float { bufnr = bufnr, scope = 'cursor', focus = false }
+            end
           end,
         },
       }
 
-      local capabilities = require('blink.cmp').get_lsp_capabilities()
       local servers = {
-        jsonls = {
-          settings = {
-            json = {
-              schemas = require('schemastore').json.schemas(),
-              validate = { enable = true },
-            },
-          },
-        },
-        astro = {},
-        cssls = {
-          init_options = {
-            provideFormatter = false,
-          },
-        },
-        emmet_language_server = {},
-        html = {
-          filetypes = { 'html', 'htmlangular' },
-          init_options = {
-            provideFormatter = false,
-            embeddedLanguages = { css = true, javascript = true },
-            configurationSection = { 'html', 'css', 'javascript' },
-          },
-        },
-        angularls = {},
-        vtsls = {
-          root_dir = require('lspconfig.util').root_pattern('tsconfig.json', 'jsconfig.json', '.git'),
-        },
-        lua_ls = {
-          settings = {
-            Lua = {
-              completion = {
-                callSnippet = 'Replace',
-              },
-            },
-          },
-        },
-        eslint = {
-          on_attach = function(client, bufnr)
-            -- Create an autocmd to format/fix on save
-            vim.api.nvim_create_autocmd('BufWritePre', {
-              buffer = bufnr,
-              command = 'EslintFixAll',
-            })
-          end,
-        },
+        'angularls',
+        'astro',
+        'cssls',
+        'emmet_language_server',
+        'eslint',
+        'html',
+        'jsonls',
+        'lua_ls',
+        'vtsls',
       }
 
-      local ensure_installed = vim.tbl_keys(servers or {})
-      vim.list_extend(ensure_installed, {
-        'stylua',
-        'prettier',
-      })
-      require('mason-tool-installer').setup { ensure_installed = ensure_installed }
-
-      require('mason-lspconfig').setup {
-        ensure_installed = {},
-        automatic_installation = false,
-        handlers = {
-          function(server_name)
-            local server = servers[server_name] or {}
-            server.capabilities = vim.tbl_deep_extend('force', {}, capabilities, server.capabilities or {})
-            require('lspconfig')[server_name].setup(server)
-          end,
-        },
+      -- Mason supplies executables and package name mappings. This list owns
+      -- activation, including when servers are installed outside Mason.
+      require('mason-lspconfig').setup { automatic_enable = false }
+      require('mason-tool-installer').setup {
+        ensure_installed = vim.list_extend(vim.deepcopy(servers), { 'stylua', 'prettier' }),
       }
+
+      vim.lsp.config('*', { capabilities = require('blink.cmp').get_lsp_capabilities() })
+      -- OmniSharp is installed separately with the runtime appropriate to the project.
+      -- JDTLS is started by ftplugin/java.lua with a workspace per project.
+      vim.lsp.enable(vim.list_extend(servers, { 'omnisharp' }))
     end,
   },
 }

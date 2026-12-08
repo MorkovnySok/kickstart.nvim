@@ -55,14 +55,14 @@ map('i', '<C-j>', '<Down>', { desc = 'Move down in insert mode' })
 map('i', '<C-k>', '<Up>', { desc = 'Move up in insert mode' })
 map('i', '<C-l>', '<Right>', { desc = 'Move right in insert mode' })
 
-map('n', '<leader>lR', ':LspRestart<CR>', { desc = 'Restart LSP', silent = true })
+map('n', '<leader>lR', '<cmd>lsp restart<CR>', { desc = 'Restart LSP', silent = true })
 
 -- diagnostics
 map('n', '[d', function()
-  vim.diagnostic.goto_prev()
+  vim.diagnostic.jump { count = -1 }
 end, { desc = 'Jump to previous diagnostic' })
 map('n', ']d', function()
-  vim.diagnostic.goto_next()
+  vim.diagnostic.jump { count = 1 }
 end, { desc = 'Jump to next diagnostic' })
 
 -- Database

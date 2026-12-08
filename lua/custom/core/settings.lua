@@ -80,15 +80,6 @@ function M.apply_conceallevel(state_value)
 end
 
 function M.apply_diagnostics(state_value)
-  if vim.fn.has 'nvim-0.10' == 0 then
-    if state_value then
-      pcall(vim.diagnostic.enable)
-    else
-      pcall(vim.diagnostic.disable)
-    end
-    return
-  end
-
   vim.diagnostic.enable(state_value)
 end
 
