@@ -1,3 +1,7 @@
+if vim.fn.has 'nvim-0.12' ~= 1 then
+  error('This configuration requires Neovim 0.12.0 or newer.')
+end
+
 require 'custom.core.options'
 require 'custom.core.keymaps'
 require 'custom.core.autocmds'
@@ -5,11 +9,28 @@ require 'custom.core.autocmds'
 -- [[ Install `lazy.nvim` plugin manager ]]
 --    See `:help lazy.nvim.txt` or https://github.com/folke/lazy.nvim for more info
 local lazypath = vim.fn.stdpath 'data' .. '/lazy/lazy.nvim'
-if not (vim.uv or vim.loop).fs_stat(lazypath) then
+if not vim.uv.fs_stat(lazypath) then
+  local lockfile = vim.fn.stdpath 'config' .. '/lazy-lock.json'
+  local lock = vim.fn.filereadable(lockfile) == 1 and vim.json.decode(vim.fn.readblob(lockfile)) or {}
+  local revision = vim.tbl_get(lock, 'lazy.nvim', 'commit')
+  local staging = lazypath .. '-' .. vim.fn.getpid()
   local lazyrepo = 'https://github.com/folke/lazy.nvim.git'
-  local out = vim.fn.system { 'git', 'clone', '--filter=blob:none', '--branch=stable', lazyrepo, lazypath }
+
+  local out = vim.fn.system { 'git', 'clone', '--filter=blob:none', '--branch=stable', lazyrepo, staging }
+  if vim.v.shell_error == 0 and revision then
+    out = vim.fn.system { 'git', '-C', staging, 'checkout', '--detach', revision }
+  end
   if vim.v.shell_error ~= 0 then
-    error('Error cloning lazy.nvim:\n' .. out)
+    vim.fn.delete(staging, 'rf')
+    error('Error bootstrapping lazy.nvim:\n' .. out)
+  end
+
+  local moved, err = vim.uv.fs_rename(staging, lazypath)
+  if not moved then
+    vim.fn.delete(staging, 'rf')
+    if not vim.uv.fs_stat(lazypath) then
+      error('Error installing lazy.nvim: ' .. err)
+    end
   end
 end
 

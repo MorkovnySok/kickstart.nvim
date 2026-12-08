@@ -7,21 +7,15 @@
 
 local check_version = function()
   local verstr = tostring(vim.version())
-  if not vim.version.ge then
-    vim.health.error(string.format("Neovim out of date: '%s'. Upgrade to latest stable or nightly", verstr))
-    return
-  end
-
-  if vim.version.ge(vim.version(), '0.10-dev') then
-    vim.health.ok(string.format("Neovim version is: '%s'", verstr))
+  if vim.fn.has 'nvim-0.12' == 1 then
+    vim.health.ok('Neovim version is ' .. verstr)
   else
-    vim.health.error(string.format("Neovim out of date: '%s'. Upgrade to latest stable or nightly", verstr))
+    vim.health.error('Neovim 0.12.0 or newer is required. Found ' .. verstr)
   end
 end
 
 local check_external_reqs = function()
-  -- Basic utils: `git`, `make`, `unzip`
-  for _, exe in ipairs { 'git', 'make', 'unzip', 'rg' } do
+  for _, exe in ipairs { 'git', 'curl', 'tar', 'tree-sitter', 'unzip', 'rg' } do
     local is_executable = vim.fn.executable(exe) == 1
     if is_executable then
       vim.health.ok(string.format("Found executable: '%s'", exe))
@@ -29,8 +23,6 @@ local check_external_reqs = function()
       vim.health.warn(string.format("Could not find executable: '%s'", exe))
     end
   end
-
-  return true
 end
 
 return {
@@ -43,8 +35,7 @@ return {
     Mason will give warnings for languages that are not installed.
     You do not need to install, unless you want to use those languages!]]
 
-    local uv = vim.uv or vim.loop
-    vim.health.info('System Information: ' .. vim.inspect(uv.os_uname()))
+    vim.health.info('System information: ' .. vim.inspect(vim.uv.os_uname()))
 
     check_version()
     check_external_reqs()
