@@ -39,10 +39,7 @@ local function setup_buffer_behavior()
         end, '[T]oggle Inlay [H]ints')
       end
 
-      if
-        client:supports_method(methods.textDocument_documentHighlight, bufnr)
-        and #vim.api.nvim_get_autocmds { group = highlights, buffer = bufnr } == 0
-      then
+      if client:supports_method(methods.textDocument_documentHighlight, bufnr) and #vim.api.nvim_get_autocmds { group = highlights, buffer = bufnr } == 0 then
         vim.api.nvim_create_autocmd({ 'CursorHold', 'CursorHoldI' }, {
           group = highlights,
           buffer = bufnr,

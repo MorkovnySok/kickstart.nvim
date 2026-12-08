@@ -89,12 +89,7 @@ return {
           end
         end
 
-        if
-          attempted[lang]
-          or not available[lang]
-          or vim.fn.executable 'tree-sitter' ~= 1
-          or vim.tbl_contains(ts.get_installed 'parsers', lang)
-        then
+        if attempted[lang] or not available[lang] or vim.fn.executable 'tree-sitter' ~= 1 or vim.tbl_contains(ts.get_installed 'parsers', lang) then
           attach(bufnr, filetype, lang)
           return
         end
