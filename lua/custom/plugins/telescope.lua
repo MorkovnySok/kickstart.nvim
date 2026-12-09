@@ -131,6 +131,7 @@ return { -- Fuzzy Finder (files, lsp, etc)
     vim.keymap.set('n', '<leader>sf', smart_find_files, { desc = '[S]earch [F]iles' })
     vim.keymap.set('n', '<leader>ss', builtin.builtin, { desc = '[S]earch [S]elect Telescope' })
     vim.keymap.set('n', '<leader>sw', builtin.grep_string, { desc = 'Search word under cursor everywhere' })
+    vim.keymap.set('n', '<leader>sb', builtin.git_branches, { desc = 'Search git branches' })
     vim.keymap.set('n', '<leader>SW', function()
       builtin.grep_string {
         cwd = get_nvim_tree_node_under_cursor(),

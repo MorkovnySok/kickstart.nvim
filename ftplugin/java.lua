@@ -33,21 +33,30 @@ local root_dir = jdtls.setup.find_root({ '.git', 'mvnw', 'pom.xml', 'build.gradl
   or vim.fs.dirname(vim.api.nvim_buf_get_name(0))
 local workspace_dir = vim.fn.stdpath('data') .. '/jdtls-workspaces/' .. vim.fn.fnamemodify(root_dir, ':p:h:t')
 
+-- jdtls has no Lombok support built in: without a lombok javaagent the LS
+-- doesn't do annotation processing, so @Slf4j's log and @Builder's .build()
+-- come out as unknown symbols. Jar lives in stdpath('data')/jdtls/lombok.jar.
+local lombok_jar = vim.fn.stdpath('data') .. '/jdtls/lombok.jar'
+local cmd = {
+  java_bin,
+  '-Declipse.application=org.eclipse.jdt.ls.core.id1',
+  '-Dosgi.bundles.defaultStartLevel=4',
+  '-Declipse.product=org.eclipse.jdt.ls.core.product',
+  '-Dlog.protocol=true',
+  '-Xms1g',
+  '--add-modules=ALL-SYSTEM',
+  '--add-opens', 'java.base/java.util=ALL-UNNAMED',
+  '--add-opens', 'java.base/java.lang=ALL-UNNAMED',
+  '-jar', launcher_jar,
+  '-configuration', jdtls_dir .. '/' .. platform_config,
+  '-data', workspace_dir,
+}
+if vim.fn.filereadable(lombok_jar) == 1 then
+  table.insert(cmd, '--jvm-arg=-javaagent:' .. lombok_jar)
+end
+
 jdtls.start_or_attach {
-  cmd = {
-    java_bin,
-    '-Declipse.application=org.eclipse.jdt.ls.core.id1',
-    '-Dosgi.bundles.defaultStartLevel=4',
-    '-Declipse.product=org.eclipse.jdt.ls.core.product',
-    '-Dlog.protocol=true',
-    '-Xms1g',
-    '--add-modules=ALL-SYSTEM',
-    '--add-opens', 'java.base/java.util=ALL-UNNAMED',
-    '--add-opens', 'java.base/java.lang=ALL-UNNAMED',
-    '-jar', launcher_jar,
-    '-configuration', jdtls_dir .. '/' .. platform_config,
-    '-data', workspace_dir,
-  },
+  cmd = cmd,
   root_dir = root_dir,
   capabilities = require('blink.cmp').get_lsp_capabilities(),
   settings = {
