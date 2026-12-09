@@ -91,6 +91,16 @@ return { -- Fuzzy Finder (files, lsp, etc)
 
     local builtin = require 'telescope.builtin'
 
+    local function review_git_entry(prompt_bufnr, suffix)
+      local entry = action_state.get_selected_entry()
+      if not entry then
+        return
+      end
+      local cwd = action_state.get_current_picker(prompt_bufnr).cwd
+      actions.close(prompt_bufnr)
+      require('diffview').open { '-C=' .. cwd, entry.value .. suffix }
+    end
+
     local function get_nvim_tree_node_under_cursor()
       local nvim_tree = require 'nvim-tree.api'
       local node = nvim_tree.tree.get_node_under_cursor()
@@ -127,6 +137,32 @@ return { -- Fuzzy Finder (files, lsp, etc)
     -- See `:help telescope.builtin`
     vim.keymap.set('n', '<leader>sh', builtin.help_tags, { desc = '[S]earch [H]elp' })
     vim.keymap.set('n', '<leader>sc', builtin.git_status, { desc = '[S]earch [C]hanges' })
+    vim.keymap.set('n', '<leader>sb', function()
+      builtin.git_branches {
+        cwd = vim.fs.root(0, '.git'),
+        attach_mappings = function(_, map)
+          actions.select_default:replace(actions.git_switch_branch)
+          map({ 'i', 'n' }, '<C-o>', function(prompt_bufnr)
+            review_git_entry(prompt_bufnr, '...HEAD')
+          end, { desc = 'Review current branch against selected branch' })
+          return true
+        end,
+      }
+    end, { desc = '[S]earch Git [B]ranches' })
+    vim.keymap.set('n', '<leader>sC', function()
+      builtin.git_commits {
+        cwd = vim.fs.root(0, '.git'),
+        attach_mappings = function(_, map)
+          actions.select_default:replace(function(prompt_bufnr)
+            review_git_entry(prompt_bufnr, '^!')
+          end)
+          for _, reset in ipairs { 'm', 's', 'h' } do
+            map({ 'i', 'n' }, '<C-r>' .. reset, { '<Nop>', type = 'command' })
+          end
+          return true
+        end,
+      }
+    end, { desc = '[S]earch and review Git [C]ommits' })
     vim.keymap.set('n', '<leader>sk', builtin.keymaps, { desc = '[S]earch [K]eymaps' })
     vim.keymap.set('n', '<leader>sf', smart_find_files, { desc = '[S]earch [F]iles' })
     vim.keymap.set('n', '<leader>ss', builtin.builtin, { desc = '[S]earch [S]elect Telescope' })

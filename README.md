@@ -128,6 +128,27 @@ current buffer. Diagnostic jumps with `[d` and `]d` open a float.
 See the [modernization report](doc/modernization.md) for the validation
 matrix, startup measurements, and optional migration decisions.
 
+## Git review and merges
+
+- `Space sc` filters changed files in Telescope. `Enter` opens the file and
+  `Tab` stages or unstages it.
+- `Space sb` opens the branch picker. `Enter` switches branches and
+  `Ctrl-o` opens the changes introduced by the current branch since it
+  diverged from the selected branch.
+- `Space sC` opens the commit picker. `Enter` opens the selected commit's
+  changes in Diffview. `Space gf` opens the current file's history.
+- `Space gd` opens Diffview with a file panel and side-by-side changes.
+  During a merge or rebase, select a conflicted file to see OURS and THEIRS
+  above the editable result. Use `[x` and `]x` to jump between conflicts,
+  `Space co` or `Space ct` to take one side of a conflict, and `g<C-x>` to
+  cycle layouts.
+  Save the result and use `s` in the file panel to stage it.
+
+For a GitHub pull request, check it out with `gh pr checkout <number>` in the
+repository. Then use `Space sb` and `Ctrl-o` on its base branch, or run
+`:DiffviewOpen origin/main...HEAD` when `origin/main` is the base.
+`Space gB` opens the current file or visual selection on the remote.
+
 ## Optional Windows context menu
 ``` powershell
 New-Item -Path 'Registry::HKEY_CLASSES_ROOT\*\shell\VIM\command' -Force | Out-Null;

@@ -17,7 +17,9 @@ return {
       { '<leader>gc', '<cmd>DiffviewClose<CR>', desc = '[G]it diff [c]lose' },
       { '<leader>gf', '<cmd>DiffviewFileHistory %<CR>', desc = '[G]it [f]ile history' },
     },
-    opts = {},
+    opts = {
+      view = { merge_tool = { layout = 'diff3_mixed' } },
+    },
   },
   {
     'akinsho/git-conflict.nvim',
