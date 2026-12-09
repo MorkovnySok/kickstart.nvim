@@ -38,26 +38,33 @@ local project_name = vim.fs.basename(root_dir)
 local workspace_dir = vim.fs.joinpath(data_dir, 'jdtls-workspaces', project_name .. '-' .. vim.fn.sha256(root_dir):sub(1, 16))
 
 local jdtls = require 'jdtls'
+local cmd = {
+  java_bin,
+  '-Declipse.application=org.eclipse.jdt.ls.core.id1',
+  '-Dosgi.bundles.defaultStartLevel=4',
+  '-Declipse.product=org.eclipse.jdt.ls.core.product',
+  '-Dlog.protocol=true',
+  '-Xms1g',
+  '--add-modules=ALL-SYSTEM',
+  '--add-opens',
+  'java.base/java.util=ALL-UNNAMED',
+  '--add-opens',
+  'java.base/java.lang=ALL-UNNAMED',
+  '-jar',
+  launcher_jar,
+  '-configuration',
+  jdtls_dir .. '/' .. platform_config,
+  '-data',
+  workspace_dir,
+}
+local lombok_jar = vim.fs.joinpath(data_dir, 'jdtls', 'lombok.jar')
+if vim.fn.filereadable(lombok_jar) == 1 then
+  -- The JVM must see the agent before the Equinox launcher arguments.
+  table.insert(cmd, 2, '-javaagent:' .. lombok_jar)
+end
+
 jdtls.start_or_attach {
-  cmd = {
-    java_bin,
-    '-Declipse.application=org.eclipse.jdt.ls.core.id1',
-    '-Dosgi.bundles.defaultStartLevel=4',
-    '-Declipse.product=org.eclipse.jdt.ls.core.product',
-    '-Dlog.protocol=true',
-    '-Xms1g',
-    '--add-modules=ALL-SYSTEM',
-    '--add-opens',
-    'java.base/java.util=ALL-UNNAMED',
-    '--add-opens',
-    'java.base/java.lang=ALL-UNNAMED',
-    '-jar',
-    launcher_jar,
-    '-configuration',
-    jdtls_dir .. '/' .. platform_config,
-    '-data',
-    workspace_dir,
-  },
+  cmd = cmd,
   root_dir = root_dir,
   capabilities = require('blink.cmp').get_lsp_capabilities(),
   settings = {

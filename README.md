@@ -111,6 +111,9 @@ set `JDTLS_PROJECT_JDK_21`. On Windows the default is
 `C:/Program Files/Java/jdk-21` when it exists. Use paths on the same side of
 the Windows and WSL boundary as Neovim.
 
+For Lombok projects, put a compatible `lombok.jar` in
+`stdpath('data')/jdtls/` to load it as a Java agent.
+
 Gradle builds must be able to discover the JDK selected by their toolchain.
 JDT LS uses Maven and Gradle project markers and keeps separate workspaces
 under `stdpath('data')/jdtls-workspaces/`. Existing projects will be indexed
