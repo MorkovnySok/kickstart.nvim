@@ -3,6 +3,7 @@ if vim.fn.has 'nvim-0.12' ~= 1 then
 end
 
 require 'custom.core.options'
+require 'custom.core.langmap'
 require 'custom.core.keymaps'
 require 'custom.core.autocmds'
 

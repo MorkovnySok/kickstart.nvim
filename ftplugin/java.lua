@@ -1,5 +1,9 @@
 -- JDTLS keeps an Eclipse workspace per project. The server JVM is
 -- independent of the JDKs used to build those projects.
+-- Environment resolution (executables, env vars, stdpath) lives here;
+-- launch-argument assembly is pure and lives in lua/custom/lsp/jdtls.lua.
+local jdtls_args = require 'custom.lsp.jdtls'
+
 local data_dir = vim.fn.stdpath 'data'
 local jdtls_dir = vim.fs.joinpath(data_dir, 'jdtls', 'eclipse.jdt.ls')
 local windows = vim.fn.has 'win32' == 1
@@ -34,37 +38,16 @@ local root_dir = vim.fs.root(bufnr, {
   '.git',
 }) or vim.fs.dirname(filename)
 root_dir = vim.uv.fs_realpath(root_dir) or vim.fs.normalize(root_dir)
-local project_name = vim.fs.basename(root_dir)
-local workspace_dir = vim.fs.joinpath(data_dir, 'jdtls-workspaces', project_name .. '-' .. vim.fn.sha256(root_dir):sub(1, 16))
 
 local jdtls = require 'jdtls'
-local cmd = {
-  java_bin,
-  '-Declipse.application=org.eclipse.jdt.ls.core.id1',
-  '-Dosgi.bundles.defaultStartLevel=4',
-  '-Declipse.product=org.eclipse.jdt.ls.core.product',
-  '-Dlog.protocol=true',
-  '-Xms1g',
-  '--add-modules=ALL-SYSTEM',
-  '--add-opens',
-  'java.base/java.util=ALL-UNNAMED',
-  '--add-opens',
-  'java.base/java.lang=ALL-UNNAMED',
-  '-jar',
-  launcher_jar,
-  '-configuration',
-  jdtls_dir .. '/' .. platform_config,
-  '-data',
-  workspace_dir,
-}
-local lombok_jar = vim.fs.joinpath(data_dir, 'jdtls', 'lombok.jar')
-if vim.fn.filereadable(lombok_jar) == 1 then
-  -- The JVM must see the agent before the Equinox launcher arguments.
-  table.insert(cmd, 2, '-javaagent:' .. lombok_jar)
-end
-
 jdtls.start_or_attach {
-  cmd = cmd,
+  cmd = jdtls_args.resolve_cmd {
+    java_bin = java_bin,
+    launcher_jar = launcher_jar,
+    config_dir = vim.fs.joinpath(jdtls_dir, platform_config),
+    workspace_dir = jdtls_args.workspace_dir(data_dir, root_dir),
+    lombok_jar = vim.fs.joinpath(data_dir, 'jdtls', 'lombok.jar'),
+  },
   root_dir = root_dir,
   capabilities = require('blink.cmp').get_lsp_capabilities(),
   settings = {

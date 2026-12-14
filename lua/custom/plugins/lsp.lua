@@ -1,3 +1,5 @@
+local tools = require 'custom.core.tools'
+
 local function setup_buffer_behavior()
   local group = vim.api.nvim_create_augroup('custom-lsp', { clear = true })
   local highlights = vim.api.nvim_create_augroup('custom-lsp-highlight', { clear = true })
@@ -70,6 +72,9 @@ local function setup_buffer_behavior()
   })
 end
 
+-- LSP domain: global restart; buffer-local keymaps live on LspAttach.
+vim.keymap.set('n', '<leader>lR', '<cmd>lsp restart<CR>', { desc = 'Restart LSP', silent = true })
+
 return {
   {
     'folke/lazydev.nvim',
@@ -95,12 +100,7 @@ return {
 
       -- Mason skips the Roslyn package and roslyn_ls fails checkhealth when
       -- dotnet is missing from PATH; the SDK may live in ~/.dotnet instead.
-      -- The Roslyn apphost resolves the runtime via DOTNET_ROOT only.
-      local dotnet_home = vim.fs.normalize '~/.dotnet'
-      if vim.uv.fs_stat(dotnet_home .. '/dotnet') then
-        vim.env.PATH = dotnet_home .. ':' .. vim.env.PATH
-        vim.env.DOTNET_ROOT = vim.env.DOTNET_ROOT or dotnet_home
-      end
+      require('custom.core.env').ensure_dotnet(vim.fs.normalize '~/.dotnet')
 
       local severity = vim.diagnostic.severity
       vim.diagnostic.config {
@@ -143,16 +143,17 @@ return {
       -- activation, including when servers are installed outside Mason.
       require('mason-lspconfig').setup { automatic_enable = false }
       require('mason-tool-installer').setup {
-        ensure_installed = vim.list_extend(vim.deepcopy(servers), {
-          'stylua',
-          'prettier',
-          {
-            'roslyn-language-server',
-            condition = function()
-              return vim.fn.executable 'dotnet' == 1
-            end,
-          },
-        }),
+        ensure_installed = vim.list_extend(
+          vim.deepcopy(servers),
+          vim.list_extend(tools.names(), {
+            {
+              'roslyn-language-server',
+              condition = function()
+                return vim.fn.executable 'dotnet' == 1
+              end,
+            },
+          })
+        ),
       }
 
       vim.lsp.config('*', { capabilities = require('blink.cmp').get_lsp_capabilities() })

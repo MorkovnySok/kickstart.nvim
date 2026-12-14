@@ -1,5 +1,8 @@
 return {
   'stevearc/oil.nvim',
+  keys = {
+    { '<leader>eo', ':Oil --float<CR>', desc = 'Launch oil' },
+  },
   opts = {
     default_file_explorer = true,
     delete_to_trash = false,

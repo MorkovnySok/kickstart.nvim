@@ -1,4 +1,13 @@
+local tools = require 'custom.core.tools'
 local prettier = { 'prettier' }
+
+local formatters_by_ft = tools.formatters_by_ft()
+-- Astro needs prettier-plugin-astro from the project root: fall back to
+-- plain conform when it is absent.
+formatters_by_ft.astro = function(bufnr)
+  local plugin = vim.fs.root(bufnr, 'node_modules/prettier-plugin-astro/package.json')
+  return plugin and prettier or {}
+end
 
 return {
   'stevearc/conform.nvim',
@@ -33,27 +42,6 @@ return {
       -- discovery, and uses its built-in range arguments for selections.
       prettier = { prepend_args = { '--print-width=120', '--single-quote' } },
     },
-    formatters_by_ft = {
-      astro = function(bufnr)
-        local plugin = vim.fs.root(bufnr, 'node_modules/prettier-plugin-astro/package.json')
-        return plugin and prettier or {}
-      end,
-      css = prettier,
-      graphql = prettier,
-      handlebars = prettier,
-      html = prettier,
-      htmlangular = prettier,
-      javascript = prettier,
-      javascriptreact = prettier,
-      json = prettier,
-      jsonc = prettier,
-      less = prettier,
-      lua = { 'stylua' },
-      markdown = prettier,
-      scss = prettier,
-      typescript = prettier,
-      typescriptreact = prettier,
-      yaml = prettier,
-    },
+    formatters_by_ft = formatters_by_ft,
   },
 }

@@ -1,0 +1,383 @@
+<!doctype html>
+<html lang="ru">
+  <head>
+    <meta charset="utf-8" />
+    <title>Architecture review — ~/.config/nvim</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script type="module">
+      import mermaid from "https://cdn.jsdelivr.net/npm/mermaid@11/dist/mermaid.esm.min.mjs";
+      mermaid.initialize({ startOnLoad: true, theme: "neutral", securityLevel: "loose" });
+    </script>
+    <style>
+      .seam { stroke-dasharray: 4 4; }
+      .deep { background: linear-gradient(135deg, #0f172a, #1e293b); }
+      .band { border-left-width: 4px; }
+      .fade { opacity: 0.55; }
+    </style>
+  </head>
+  <body class="bg-stone-50 text-slate-900 font-sans">
+    <main class="max-w-5xl mx-auto px-6 py-12 space-y-12">
+
+      <header class="space-y-3">
+        <h1 class="text-3xl font-serif font-bold">Architecture review — <span class="font-mono text-2xl">~/.config/nvim</span></h1>
+        <div class="text-sm text-slate-500">2026-12-14 · 59 Lua-файлов · скоуп по git history: LSP/jdtls/Roslyn, treesitter, форматирование, Telescope↔Diffview, clipboard, nvim-tree, adinsure</div>
+        <div class="flex flex-wrap gap-3 text-xs">
+          <span class="inline-flex items-center gap-1.5"><span class="inline-block w-4 h-3 border-2 border-slate-500 rounded-sm"></span> module</span>
+          <span class="inline-flex items-center gap-1.5"><svg width="20" height="8"><line x1="0" y1="4" x2="20" y2="4" stroke="#64748b" stroke-width="2" stroke-dasharray="4 3"/></svg> seam</span>
+          <span class="inline-flex items-center gap-1.5"><svg width="20" height="8"><line x1="0" y1="4" x2="20" y2="4" stroke="#dc2626" stroke-width="2"/></svg> leakage / дубли</span>
+          <span class="inline-flex items-center gap-1.5"><span class="inline-block w-4 h-3 deep rounded-sm"></span> deep module</span>
+        </div>
+      </header>
+
+      <section id="candidates" class="space-y-10">
+
+        <!-- ============ C1 ============ -->
+        <article id="c1" class="rounded-lg border border-slate-200 bg-white p-6 space-y-4">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="text-xl font-semibold">1. Удалить мёртвое дерево kickstart</h2>
+            <div class="flex gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs border border-indigo-300 text-indigo-700">in-process</span>
+            </div>
+          </div>
+          <div class="font-mono text-sm text-slate-600">
+            lua/kickstart/plugins/{autopairs,debug,gitsigns,indent_line,lint}.lua (285 LOC)<br/>
+            lua/custom/plugins/typescript-tools.lua (17 LOC, закомментирован)
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">Before</div>
+              <pre class="mermaid">
+flowchart TB
+  subgraph live["custom.plugins (живое)"]
+    A["gitsigns: &lt;leader&gt;gD → preview_hunk_inline"]
+  end
+  subgraph dead["kickstart.plugins (мёртвое)"]
+    B["gitsigns: &lt;leader&gt;gD → toggle_deleted"]
+  end
+  A --> L[lazy.nvim]
+  B -.-> N["никто: не в load path"]
+  classDef dead stroke:#dc2626,stroke-width:2px;
+  class B dead
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">After</div>
+              <pre class="mermaid">
+flowchart TB
+  A["custom/plugins/gitsigns.lua<br/>единственный implementation"] --> L[lazy.nvim]
+  A --> S["grep по &lt;leader&gt;gD: один ответ"]
+              </pre>
+            </div>
+          </div>
+          <p class="text-sm"><strong>Problem:</strong> 285 LOC implementation за interface, который никто не вызывает — и это <em>расошедшаяся копия</em>: kickstart-версия мапит <code class="text-sm">&lt;leader&gt;gD</code> на <code class="text-sm">toggle_deleted</code>, живая — на <code class="text-sm">preview_hunk_inline</code>. Grep-навигация находит два конкурирующих implementation без сигнала, какой живой.</p>
+          <p class="text-sm"><strong>Solution:</strong> удалить 5 plugin-файлов (<code class="text-sm">kickstart/health.lua</code> оставить — его подхватывает голый <code class="text-sm">:checkhealth</code>), удалить <code class="text-sm">typescript-tools.lua</code>.</p>
+          <ul class="text-sm list-disc list-inside space-y-1 text-slate-700">
+            <li>deletion test тривиальный: удаление ничего не двигает</li>
+            <li>navigability: один implementation на поиск</li>
+            <li>−302 LOC, ноль риска</li>
+          </ul>
+        </article>
+
+        <!-- ============ C2 ============ -->
+        <article id="c2" class="rounded-lg border border-slate-200 bg-white p-6 space-y-4">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="text-xl font-semibold">2. Core-код спрятан в plugin-файлах</h2>
+            <div class="flex gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs border border-indigo-300 text-indigo-700">in-process</span>
+            </div>
+          </div>
+          <div class="font-mono text-sm text-slate-600">
+            lua/custom/plugins/init.lua (22) · lua/custom/plugins/keymaps.lua (73) · lua/custom/core/keymaps.lua (3)
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">Before</div>
+              <pre class="mermaid">
+flowchart LR
+  I[init.lua] --> O[core.options]
+  I --> K[core.keymaps]
+  I --> P["lazy: import custom.plugins"]
+  P -. "smuggles: fixeol, colorcolumn,<br/>folding, йцукен langmap" .-> H["«init.lua» в plugins/"]
+  P -. "smuggles: ~25 global keymaps,<br/>return {}" .-> GK["«keymaps.lua» в plugins/"]
+  P --> S[plugin specs]
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class H,GK leak
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">After</div>
+              <pre class="mermaid">
+flowchart LR
+  I[init.lua] --> O["core.options: все options<br/>+ core.langmap"]
+  I --> K["core.keymaps: глобальные"]
+  I --> P["lazy: import custom.plugins"]
+  P --> S["только plugin specs<br/>(lexima.lua, jsonpath.lua)"]
+              </pre>
+            </div>
+          </div>
+          <p class="text-sm"><strong>Problem:</strong> имя и каталог файлов говорят «lazy plugin import», implementation — core-настройки (fixeol, colorcolumn, folding) + йцукен <code class="text-sm">langmap</code> + ~25 require-time keymaps. Keymap interface размазан минимум по 8 module — «что делает <code class="text-sm">&lt;leader&gt;f</code>» требует обхода всех. Конкретные дефекты: <code class="text-sm">&lt;leader&gt;fo</code> замаплен дважды подряд (первый мап мёртв); <code class="text-sm">require'utils'</code> vs <code class="text-sm">require'./utils'</code> — второй вариант CWD-зависим внутри <code class="text-sm">&lt;cmd&gt;lua</code> в момент нажатия; <code class="text-sm">&lt;leader&gt;ex</code> — desc «Find file in a tree», а запускает explorer.</p>
+          <p class="text-sm"><strong>Solution:</strong> options → <code class="text-sm">core/options.lua</code>, langmap → свой core-файл, lexima spec → <code class="text-sm">plugins/lexima.lua</code>, глобальные motions → <code class="text-sm">core/keymaps.lua</code>, tree/WSL keymaps — per-domain; helpers сделать функциями, не <code class="text-sm">&lt;cmd&gt;lua</code> строками.</p>
+          <ul class="text-sm list-disc list-inside space-y-1 text-slate-700">
+            <li>locality: «что делает &lt;leader&gt;x» — одно место</li>
+            <li>interface совпадает с implementation у plugin-файлов</li>
+            <li>grep-навигация снова честная</li>
+          </ul>
+        </article>
+
+        <!-- ============ C3 ============ -->
+        <article id="c3" class="rounded-lg border-2 border-emerald-300 bg-white p-6 space-y-4">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="text-xl font-semibold">3. adinsure: монолит 2052 строки за хорошим interface</h2>
+            <div class="flex gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs border border-indigo-300 text-indigo-700">in-process</span>
+            </div>
+          </div>
+          <div class="font-mono text-sm text-slate-600">
+            lua/custom/adinsure/init.lua (2052) · mappings.lua (121) · keymaps.lua (31) · user.lua (63)
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">Before — один module, всё внутри</div>
+              <div class="relative">
+                <div class="border-2 border-slate-500 rounded-md p-3">
+                  <div class="text-xs uppercase tracking-wider text-slate-500 border-b border-slate-300 pb-1 mb-2">interface: setup, goto_definition, show_flow, context_trace, input_props, insert_jsdoc, register_kind, register_resolver</div>
+                  <div class="space-y-1.5 text-xs">
+                    <div class="border border-slate-300 rounded px-2 py-1">goto</div>
+                    <div class="border border-slate-300 rounded px-2 py-1">sinkGroup flow</div>
+                    <div class="border border-slate-300 rounded px-2 py-1">context trace</div>
+                    <div class="border border-slate-300 rounded px-2 py-1">input props</div>
+                    <div class="border border-slate-300 rounded px-2 py-1">JSDoc insertion</div>
+                    <div class="border border-red-400 rounded px-2 py-1 fade">2 × telescope picker builder (~60 LOC, diff только entry_maker)</div>
+                    <div class="border border-red-400 rounded px-2 py-1 fade">локальные path utils · общий mutable M._cache / M._opts</div>
+                  </div>
+                </div>
+                <div class="text-xs text-red-600 mt-1.5">любое изменение фичи — в общем файле 2052 LOC; грузится целиком всегда</div>
+              </div>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">After — deep module, feature-подмодули</div>
+              <div class="relative">
+                <div class="border-2 border-slate-500 rounded-t-md px-3 py-1.5 text-xs uppercase tracking-wider text-slate-500">interface: тот же public API — не меняется</div>
+                <div class="deep rounded-b-md p-3 space-y-1.5 text-xs text-slate-200">
+                  <div class="flex gap-1.5 flex-wrap">
+                    <span class="border border-slate-600 rounded px-2 py-1 fade">navigation</span>
+                    <span class="border border-slate-600 rounded px-2 py-1 fade">flow</span>
+                    <span class="border border-slate-600 rounded px-2 py-1 fade">context_trace</span>
+                    <span class="border border-slate-600 rounded px-2 py-1 fade">input_props</span>
+                    <span class="border border-slate-600 rounded px-2 py-1 fade">jsdoc</span>
+                  </div>
+                  <div class="border border-slate-600 rounded px-2 py-1 fade">1 shared picker builder · config.lua (бывш. mappings.lua) · keymaps внутри setup()</div>
+                </div>
+                <div class="text-xs text-emerald-700 mt-1.5">фича меняется в одном submodule; loader по требованию</div>
+              </div>
+            </div>
+          </div>
+          <p class="text-sm"><strong>Problem:</strong> 7 фич в одном implementation. Public interface мал и хорош — depth есть, но внутренняя locality минимальна: два near-identical telescope picker builder'а, локальные path utils, общий mutable <code class="text-sm">M._cache</code>/<code class="text-sm">M._opts</code>. Имена соседей инвертированы: <code class="text-sm">mappings.lua</code> — чистая config data (ни одного keymap), <code class="text-sm">keymaps.lua</code> — сами keymaps. Плюс два entry point: init.lua обязан звать оба <code class="text-sm">setup()</code> внутри молчаливого <code class="text-sm">pcall</code>, глотающего ошибки.</p>
+          <p class="text-sm"><strong>Solution:</strong> feature-подмодули (<code class="text-sm">navigation</code>, <code class="text-sm">flow</code>, <code class="text-sm">context_trace</code>, <code class="text-sm">input_props</code>, <code class="text-sm">jsdoc</code>) за существующим public interface; один shared picker builder; <code class="text-sm">mappings.lua</code> → <code class="text-sm">config.lua</code>; keymaps — внутрь <code class="text-sm">setup()</code>.</p>
+          <ul class="text-sm list-disc list-inside space-y-1 text-slate-700">
+            <li>locality: фича меняется в одном модуле</li>
+            <li>leverage: interface не растёт — расширяется implementation</li>
+            <li>rename: имена снова описывают содержимое</li>
+          </ul>
+        </article>
+
+        <!-- ============ C4 ============ -->
+        <article id="c4" class="rounded-lg border border-slate-200 bg-white p-6 space-y-4">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="text-xl font-semibold">4. Внешние инструменты: install и use в разных файлах</h2>
+            <div class="flex gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-emerald-100 text-emerald-800">Strong</span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs border border-indigo-300 text-indigo-700">ports &amp; adapters</span>
+            </div>
+          </div>
+          <div class="font-mono text-sm text-slate-600">
+            lua/custom/plugins/lsp.lua (163) · lua/custom/plugins/formatting.lua (59) · ftplugin/java.lua (80)
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">Before</div>
+              <pre class="mermaid">
+flowchart LR
+  L["lsp.lua:<br/>mason-tool-installer"] -. "+formatter =<br/>правка двух файлов" .-> F["formatting.lua:<br/>formatters_by_ft"]
+  L -. "dotnet env patch,<br/>hardcoded ~/.dotnet" .-> E[vim.env]
+  J["ftplugin/java.lua:<br/>cmd assembly inline"] -.-> B[("живой Java buffer —<br/>иначе не протестировать")]
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class E,B leak
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">After</div>
+              <pre class="mermaid">
+flowchart LR
+  T["tools.lua:<br/>один список { tool, condition }"]
+  T --> L[mason install]
+  T --> F["conform map"]
+  J["ftplugin/java.lua:<br/>одна строка вызова"] --> R["resolve_jdtls_cmd() —<br/>pure function"]
+  R -. test .-> U["тест без buffers"]
+              </pre>
+            </div>
+          </div>
+          <p class="text-sm"><strong>Problem:</strong> список formatter-инструментов без locality: <code class="text-sm">lsp.lua</code> устанавливает stylua/prettier/roslyn через <code class="text-sm">mason-tool-installer</code>, <code class="text-sm">formatting.lua</code> мапит их же в <code class="text-sm">formatters_by_ft</code> — добавить formatter значит править два файла без связи между ними. dotnet env patch не имеет seam (hardcoded <code class="text-sm">~/.dotnet</code>, мутация <code class="text-sm">vim.env</code>, проверяется только reload'ом). Сборка jdtls <code class="text-sm">cmd</code> (включая lombok на index 2) — то место, где прячутся реальные баги, и она не тестируется без живого Java buffer.</p>
+          <p class="text-sm"><strong>Solution:</strong> один «external tools» module — список <code class="text-sm">{ tool, condition }</code>, consumed обоими (Mason install + conform map); выделить pure <code class="text-sm">resolve_jdtls_cmd({root_dir, platform, data_dir})</code>; env patch — в свой seam с путём как config (модель — существующий clipboard pin).</p>
+          <ul class="text-sm list-disc list-inside space-y-1 text-slate-700">
+            <li>locality: +formatter — одно место</li>
+            <li>leverage: один список, два потребителя</li>
+            <li>testability: cmd assembly без Java buffer</li>
+          </ul>
+        </article>
+
+        <!-- ============ C5 ============ -->
+        <article id="c5" class="rounded-lg border border-slate-200 bg-white p-6 space-y-4">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="text-xl font-semibold">5. Tree context: nvim-tree coupling продублирован через два seam</h2>
+            <div class="flex gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Worth exploring</span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs border border-indigo-300 text-indigo-700">local-substitutable</span>
+            </div>
+          </div>
+          <div class="font-mono text-sm text-slate-600">
+            lua/utils.lua (46) · lua/custom/plugins/telescope.lua · lua/custom/plugins/work/work-utils.lua (58)
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">Before</div>
+              <pre class="mermaid">
+flowchart LR
+  U["utils.lua do_on_file:<br/>только node.type == 'file'"] --> A[nvim-tree.api]
+  T["telescope.lua<br/>node-under-cursor:<br/>dir-or-file + fallback :h"] --> A
+  W["work-utils.lua:<br/>globals в _G"] --> X["os.execute cp"]
+  W -. "buffer_dir hardcoded ×2<br/>с case drift" .-> P["/mnt/c/.../buffer/"]
+  classDef leak stroke:#dc2626,stroke-width:2px;
+  class T,P leak
+              </pre>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">After</div>
+              <pre class="mermaid">
+flowchart LR
+  K[keymaps] --> TC["tree-context:<br/>current_path(): string|nil"]
+  TC --> A[nvim-tree.api]
+  W["work-buffer:<br/>copy / update"] --> TC
+  W --> FS[("fs")]
+  W -. "buffer_dir = config" .-> C[cfg]
+              </pre>
+            </div>
+          </div>
+          <p class="text-sm"><strong>Problem:</strong> концепт «resolve текущего NvimTree node в путь» существует дважды с разными semantics: <code class="text-sm">utils.do_on_file</code> принимает только <code class="text-sm">file</code>, telescope-версия — ещё и directory с fallback на родителя. <code class="text-sm">utils.lua</code> — textbook shallow module: deletion test показывает, что complexity просто переезжает, не концентрируется. <code class="text-sm">work-utils.lua</code> тянет globals в <code class="text-sm">_G</code>, hardcode'ит buffer_dir дважды с case drift и блокируется в <code class="text-sm">os.execute</code>.</p>
+          <p class="text-sm"><strong>Solution:</strong> один deep «tree context» module с interface <code class="text-sm">current_path(): string|nil</code> (dir-or-file, caller-agnostic), consumed telescope-поиском, file-action keymaps и work-buffer копированием; buffer_dir — config, а не hardcode.</p>
+          <ul class="text-sm list-disc list-inside space-y-1 text-slate-700">
+            <li>locality: одна реализация semantics</li>
+            <li>testability: buffer_dir подменяем</li>
+            <li>−1 shallow module</li>
+          </ul>
+        </article>
+
+        <!-- ============ C6 ============ -->
+        <article id="c6" class="rounded-lg border border-slate-200 bg-white p-6 space-y-4">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="text-xl font-semibold">6. Settings: два source of truth, toggle — дважды</h2>
+            <div class="flex gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-amber-100 text-amber-800">Worth exploring</span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs border border-indigo-300 text-indigo-700">in-process</span>
+            </div>
+          </div>
+          <div class="font-mono text-sm text-slate-600">
+            lua/custom/core/settings.lua (128) · lua/custom/core/options.lua (43) · plugins/lsp.lua · plugins/snacks.lua
+          </div>
+          <div class="grid grid-cols-1 md:grid-cols-2 gap-4">
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">Before — interface почти как implementation</div>
+              <div class="space-y-1 text-xs">
+                <div class="band border-l-amber-500 bg-amber-50 px-2 py-1.5">relativenumber / wrap — в options.lua И в settings defaults (правду решает load order)</div>
+                <div class="band border-l-slate-300 bg-slate-50 px-2 py-1">apply_autoformat — 1 строка</div>
+                <div class="band border-l-slate-300 bg-slate-50 px-2 py-1">apply_background — 1 строка</div>
+                <div class="band border-l-slate-300 bg-slate-50 px-2 py-1">apply_conceallevel — 1 строка</div>
+                <div class="band border-l-slate-300 bg-slate-50 px-2 py-1">apply_relativenumber — 1 строка</div>
+                <div class="band border-l-slate-300 bg-slate-50 px-2 py-1">apply_spell — 1 строка</div>
+                <div class="band border-l-slate-300 bg-slate-50 px-2 py-1">apply_wrap — 1 строка</div>
+                <div class="band border-l-red-500 bg-red-50 px-2 py-1.5">&lt;leader&gt;th (lsp.lua, hand-rolled) и &lt;leader&gt;uh (snacks.lua, Snacks.toggle) — same state, два interface</div>
+              </div>
+            </div>
+            <div class="rounded-lg border border-slate-200 bg-white p-3">
+              <div class="text-xs uppercase tracking-wider text-slate-400 mb-2">After — один owner, один toggle</div>
+              <div class="space-y-1 text-xs">
+                <div class="deep rounded-md px-3 py-3 text-slate-200 space-y-1.5">
+                  <div class="uppercase tracking-wider text-slate-400 text-[11px]">interface</div>
+                  <div class="border border-slate-600 rounded px-2 py-1">get(key) · set(key, value)</div>
+                  <div class="border border-slate-600 rounded px-2 py-1">toggle(key) → Snacks.toggle-совместимый объект</div>
+                  <div class="border border-slate-600 rounded px-2 py-1 fade">dispatch table вместо 8 apply_X one-liners</div>
+                </div>
+                <div class="text-emerald-700 pt-1">options.lua — без дублей vim.o; persistence (state seam) сохраняется</div>
+              </div>
+            </div>
+          </div>
+          <p class="text-sm"><strong>Problem:</strong> <code class="text-sm">relativenumber</code> и <code class="text-sm">wrap</code> заданы в <code class="text-sm">options.lua</code> и одновременно owned <code class="text-sm">settings.lua</code> с persisted toggle — два source of truth, разведённых только load order. <code class="text-sm">settings.lua</code> deep по implementation (persistence в <code class="text-sm">stdpath/state/custom-settings.json</code> — реальный state seam), но её interface — shallow fan-out: 8 <code class="text-sm">apply_X</code>, из них пять — one-liners. Inlay-hints toggle существует дважды: <code class="text-sm">&lt;leader&gt;th</code> в lsp.lua и <code class="text-sm">&lt;leader&gt;uh</code> в snacks.lua — same state, два hand-rolled interface.</p>
+          <p class="text-sm"><strong>Solution:</strong> один <code class="text-sm">settings.toggle(key)</code>, возвращающий Snacks.toggle-совместимый объект; один owner на каждый option.</p>
+          <ul class="text-sm list-disc list-inside space-y-1 text-slate-700">
+            <li>interface shrinks: 8 apply_X → dispatch</li>
+            <li>один toggle interface на state</li>
+            <li>single owner per option</li>
+          </ul>
+        </article>
+
+        <!-- ============ C7 ============ -->
+        <article id="c7" class="rounded-lg border border-slate-200 bg-white p-6 space-y-4">
+          <div class="flex items-start justify-between gap-4 flex-wrap">
+            <h2 class="text-xl font-semibold">7. Мелкие дубли и дефекты — одним заходом</h2>
+            <div class="flex gap-2">
+              <span class="px-2.5 py-0.5 rounded-full text-xs font-semibold bg-slate-200 text-slate-700">Speculative</span>
+              <span class="px-2.5 py-0.5 rounded-full text-xs border border-indigo-300 text-indigo-700">one-line fixes</span>
+            </div>
+          </div>
+          <div class="overflow-x-auto">
+            <table class="w-full text-sm border-collapse">
+              <thead>
+                <tr class="text-left text-xs uppercase tracking-wider text-slate-400 border-b border-slate-200">
+                  <th class="py-2 pr-4">Что</th>
+                  <th class="py-2 pr-4">Файлы</th>
+                  <th class="py-2">Суть</th>
+                </tr>
+              </thead>
+              <tbody class="divide-y divide-slate-100">
+                <tr><td class="py-2 pr-4 font-medium">vscode personality ×2</td><td class="py-2 pr-4 font-mono text-xs">telescope.lua · vscode.lua</td><td class="py-2">блок <code>vim.g.vscode</code> с 5 дублями map в telescope.lua — перенести в vscode.lua (один adapter)</td></tr>
+                <tr><td class="py-2 pr-4 font-medium">dadbod owned дважды</td><td class="py-2 pr-4 font-mono text-xs">database.lua · dadbod.lua</td><td class="py-2">оба файла дают trio spec'ов; один owner — database.lua (там <code>vim.g.dbs</code>)</td></tr>
+                <tr><td class="py-2 pr-4 font-medium">3 colorscheme, 1 живой</td><td class="py-2 pr-4 font-mono text-xs">ui.lua</td><td class="py-2">catppuccin и tokyonight установлены, активирован только vscode</td></tr>
+                <tr><td class="py-2 pr-4 font-medium">indent owned трижды</td><td class="py-2 pr-4 font-mono text-xs">options.lua · init.lua (guess-indent) · sleuth.lua</td><td class="py-2">static tabstop/shiftwidth + два dynamic detector'а 1:1 по назначению; оставить один</td></tr>
+                <tr><td class="py-2 pr-4 font-medium">&lt;leader&gt;hu — баг</td><td class="py-2 pr-4 font-mono text-xs">gitsigns.lua</td><td class="py-2">мапит stage_hunk с desc «undo stage hunk» — дубль &lt;leader&gt;hs; нужен reset_hunk / restore</td></tr>
+                <tr><td class="py-2 pr-4 font-medium">&lt;leader&gt;SF — desc врёт</td><td class="py-2 pr-4 font-mono text-xs">telescope.lua</td><td class="py-2">desc «Search by [G]rep», а вызывает find_files</td></tr>
+                <tr><td class="py-2 pr-4 font-medium">html-css config</td><td class="py-2 pr-4 font-mono text-xs">html-css.lua</td><td class="py-2">явный config re-implements дефолтную обработку opts в lazy</td></tr>
+                <tr><td class="py-2 pr-4 font-medium">&lt;leader&gt;gr — конфликт</td><td class="py-2 pr-4 font-mono text-xs">git-tools.lua · lsp.lua</td><td class="py-2">глобальный ':Ec' vs buffer-local LSP references — в LSP-буферах выигрывает buffer-local молча</td></tr>
+              </tbody>
+            </table>
+          </div>
+        </article>
+
+      </section>
+
+      <!-- ============ positive seams ============ -->
+      <section class="rounded-lg border border-emerald-200 bg-emerald-50/60 p-5 space-y-2">
+        <h2 class="text-sm font-semibold uppercase tracking-wider text-emerald-800">Сохрани как есть — уже хорошие seam</h2>
+        <ul class="text-sm space-y-1 text-slate-700">
+          <li><span class="font-mono text-xs">core/options.lua</span> — WSL clipboard pin: adapter на настоящем seam (<code>vim.g.clipboard</code>), модель для env-патчей</li>
+          <li><span class="font-mono text-xs">after/lsp/*.lua</span> — декларативные server config под <code>vim.lsp.enable</code>: deep, zero side effects</li>
+          <li><span class="font-mono text-xs">core/settings.lua</span> — persistence в state — реальный state seam, углублять, не менять</li>
+          <li><span class="font-mono text-xs">adinsure/user.lua</span> + <code>register_kind</code>/<code>register_resolver</code> — extension hooks вне implementation</li>
+        </ul>
+      </section>
+
+      <!-- ============ top recommendation ============ -->
+      <section id="top-recommendation">
+        <div class="deep rounded-lg p-8 text-slate-100 space-y-3">
+          <div class="text-xs uppercase tracking-wider text-slate-400">Top recommendation</div>
+          <h2 class="text-2xl font-serif font-bold"><a href="#c3" class="hover:underline">№3 — adinsure: split монолита за существующим interface</a></h2>
+          <p class="text-sm text-slate-300 max-w-3xl">Самый большой implementation в конфиге (2052 LOC) и самая живая work-фича. Interface уже мал и хорош — deepening чисто внутренний: feature-подмодули, один picker builder, честные имена. Максимальный выигрыш в locality при низком риске.</p>
+          <p class="text-sm text-slate-400">Разогрев перед ним — <a href="#c1" class="underline hover:text-slate-200">№1</a>: −302 LOC мёртвого дерева, ноль риска.</p>
+        </div>
+      </section>
+
+    </main>
+  </body>
+</html>

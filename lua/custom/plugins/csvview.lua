@@ -19,4 +19,7 @@ return {
     },
   },
   cmd = { 'CsvViewEnable', 'CsvViewDisable', 'CsvViewToggle' },
+  keys = {
+    { '<leader>tc', '<CMD>CsvViewToggle display_mode=border<CR>', desc = 'toggle csvview' },
+  },
 }

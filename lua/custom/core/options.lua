@@ -14,7 +14,7 @@ vim.o.showmode = false
 -- WSLg sets DISPLAY, so the built-in detection prefers xclip over win32yank;
 -- xclip targets the XWayland clipboard and hangs/never reaches Windows.
 -- Pinned only on WSL: elsewhere the built-in detection (xclip/pbcopy/native) is fine.
-if vim.fn.has('wsl') == 1 and vim.fn.executable('win32yank.exe') == 1 then
+if vim.fn.has 'wsl' == 1 and vim.fn.executable 'win32yank.exe' == 1 then
   vim.g.clipboard = {
     name = 'win32yank',
     copy = { ['+'] = 'win32yank.exe -i --crlf', ['*'] = 'win32yank.exe -i --crlf' },
@@ -39,5 +39,11 @@ vim.o.cursorline = true
 vim.o.wrap = false
 vim.o.scrolloff = 15
 vim.o.confirm = true
+
+vim.opt.fixeol = false
+vim.opt.colorcolumn = '120'
+vim.o.foldmethod = 'indent'
+vim.o.foldenable = false
+vim.o.foldlevel = 99
 
 require('custom.core.settings').apply()

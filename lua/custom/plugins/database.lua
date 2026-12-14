@@ -10,6 +10,9 @@ return {
     'DBUIAddConnection',
     'DBUIFindBuffer',
   },
+  keys = {
+    { '<leader>dw', ':DBUIToggle<CR>', desc = 'Toggle DBUI', silent = true },
+  },
   init = function()
     vim.g.db_adapter_jdbc = 'jdbc'
 
