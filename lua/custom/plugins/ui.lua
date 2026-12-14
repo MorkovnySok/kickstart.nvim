@@ -9,9 +9,16 @@ return {
           comments = { italic = false },
         },
       }
-
-      vim.cmd.colorscheme 'catppuccin'
-      vim.cmd.hi 'Comment gui=none'
+    end,
+  },
+  {
+    'mofiqul/vscode.nvim',
+    priority = 1000,
+    config = function()
+      require('vscode').setup {
+        italic_comments = false,
+      }
+      vim.cmd.colorscheme 'vscode'
     end,
   },
   { 'folke/todo-comments.nvim', event = 'VimEnter', dependencies = { 'nvim-lua/plenary.nvim' }, opts = { signs = false } },

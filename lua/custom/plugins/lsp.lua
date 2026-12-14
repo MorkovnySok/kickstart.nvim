@@ -93,6 +93,15 @@ return {
     config = function()
       setup_buffer_behavior()
 
+      -- Mason skips the Roslyn package and roslyn_ls fails checkhealth when
+      -- dotnet is missing from PATH; the SDK may live in ~/.dotnet instead.
+      -- The Roslyn apphost resolves the runtime via DOTNET_ROOT only.
+      local dotnet_home = vim.fs.normalize '~/.dotnet'
+      if vim.uv.fs_stat(dotnet_home .. '/dotnet') then
+        vim.env.PATH = dotnet_home .. ':' .. vim.env.PATH
+        vim.env.DOTNET_ROOT = vim.env.DOTNET_ROOT or dotnet_home
+      end
+
       local severity = vim.diagnostic.severity
       vim.diagnostic.config {
         severity_sort = true,
