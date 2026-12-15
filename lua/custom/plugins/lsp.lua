@@ -136,15 +136,22 @@ return {
         'html',
         'jsonls',
         'lua_ls',
+        'rust_analyzer',
         'vtsls',
       }
+
+      -- rust-analyzer comes from rustup (component) so it updates with the
+      -- toolchain; a Mason copy would shadow it on PATH.
+      local mason_servers = vim.tbl_filter(function(name)
+        return name ~= 'rust_analyzer'
+      end, servers)
 
       -- Mason supplies executables and package name mappings. This list owns
       -- activation, including when servers are installed outside Mason.
       require('mason-lspconfig').setup { automatic_enable = false }
       require('mason-tool-installer').setup {
         ensure_installed = vim.list_extend(
-          vim.deepcopy(servers),
+          mason_servers,
           vim.list_extend(tools.names(), {
             {
               'roslyn-language-server',

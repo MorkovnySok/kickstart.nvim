@@ -9,6 +9,9 @@ formatters_by_ft.astro = function(bufnr)
   return plugin and prettier or {}
 end
 
+-- rustfmt ships with the rustup toolchain, not Mason.
+formatters_by_ft.rust = { 'rustfmt' }
+
 return {
   'stevearc/conform.nvim',
   event = 'BufWritePre',
